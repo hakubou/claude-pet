@@ -6,5 +6,5 @@ ClaudePet.app/
 # macOS
 .DS_Store
 
-# third-party reference assets (Codex "guga" pet) — local only, do not publish
-guga-gifs/
+# local reference / sample assets — not published
+figs/

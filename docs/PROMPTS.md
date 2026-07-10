@@ -134,19 +134,19 @@ iconutil -c icns Pet.iconset -o ClaudePet.app/Contents/Resources/AppIcon.icns
 
 ---
 
-# アニメーションペットのプロンプト（Codex "guga" 風）🐧
+# アニメーションペットのプロンプト（ドット絵風）🐧
 
-Codex のペット（ペンギン着ぐるみの女の子・ドット絵）のような**動くペット**を作るためのプロンプト集です。
+ドット絵の着ぐるみキャラのような**動くペット**を作るためのプロンプト集です。
 アプリは状態ごとに **アニメーションGIF**（または連番PNGフレーム）を再生できます。
 
-**素材の目安（guga を解析した値）**
+**素材の目安**
 - サイズ **192×208 前後の縦長**、透過背景、中央配置。
 - **4〜8フレーム / 約5fps**（1フレーム約0.18〜0.25秒）の短いループ。
 - ドット絵（ピクセルアート）、太めの輪郭、限定パレット、2頭身くらいのチビキャラ。
 
 ## 状態 → 動きのマッピング
 
-| Claude状態 | 動き（guga対応） | ループ内容の例 |
+| Claude状態 | 動き | ループ内容の例 |
 |------------|------------------|----------------|
 | `idle` 待機 | idle | 立ってゆらゆら＋時々まばたき |
 | `thinking` 考え中 | review | 顎に手を当てて首をかしげる／目を細める |
@@ -168,7 +168,7 @@ margin, isolated on a fully transparent background. Portrait framing ~192x208.
 Consistent character design, same size and same foot position in every frame.
 Retro game sprite / kigurumi mascot style.
 {CHARACTER} 例:
-  a girl wearing a full penguin kigurumi (hood with beak, cream belly, orange feet)
+  a chubby round owl with big round eyes and small ear tufts
   a small cat wearing a shark onesie
   a round mascot in a hooded orange onesie
 ```

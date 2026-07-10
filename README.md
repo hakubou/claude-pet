@@ -83,7 +83,7 @@ claude-pet/
 
 ## 見た目を差し替える（テーマ）
 
-ペットは**テーマ**で丸ごと変えられます。状態ごとに **静止PNG** か **アニメーションGIF**（Codex "guga" 風の動くペット）を置くだけ。
+ペットは**テーマ**で丸ごと変えられます。状態ごとに **静止PNG** か **アニメーションGIF**（ドット絵風の動くペット）を置くだけ。
 
 ```bash
 mkdir -p ~/.claude/pet/pets/cat
@@ -95,6 +95,44 @@ cp *.gif ~/.claude/pet/pets/cat/    # idle/thinking/working/done/waiting/sleep�
 - 静止PNGは動き（跳ね・呼吸・バウンス）をコードが付与。GIFはフレームをそのまま再生。
 - 連番PNG → GIF 変換は `./make-gif.sh out.gif 5 f1.png f2.png ...`（外部ツール不要）。
 - 詳しい作り方：[docs/THEMES.md](docs/THEMES.md)、生成プロンプト（静止画/アニメ両対応）：[docs/PROMPTS.md](docs/PROMPTS.md)。
+
+### サンプル：フクロウのペットを作る 🦉
+
+画像生成AIにそのまま渡せる、フクロウ版のサンプルプロンプトです。**状態ごとに連番フレームを生成 → GIF化 → 配置**の流れで動くフクロウになります。
+
+**共通スタイルブロック**（毎回この後ろに各状態の一文を足す）
+
+```
+Pixel art sprite of a chubby round owl, cute chibi 2-head-tall proportions,
+big round eyes, small ear tufts, warm brown and cream feathers, tiny beak,
+little stubby wings. Front view, thick clean outlines, limited flat palette,
+soft cel shading, wise and friendly. Full body, centered with even margin,
+isolated on a fully transparent background, portrait framing ~192x208.
+Same size and same foot position in every frame. Retro game sprite style.
+```
+
+**状態別の一文**（共通ブロックに追記）
+
+| 状態 | 追記する一文（EN） |
+|------|--------------------|
+| `idle` 待機 | `Animation: perched calmly, feathers settle, slow blink. 6 frames, subtle bob.` |
+| `thinking` 考え中 | `Animation: head tilts and rotates slightly, one wing raised to chin, curious. 6 frames.` |
+| `working` 作業中 | `Animation: flapping wings and hopping in place, busy and energetic. 6-8 frames.` |
+| `done` 完了 | `Animation: both wings thrown up, a happy little hop, cheerful hoot. 5 frames.` |
+| `waiting` 入力待ち | `Animation: huge eyes staring straight at viewer, blinking, waiting eagerly. 6 frames.` |
+| `error` エラー | `Animation: feathers droop, head lowers, sad and defeated. 8 frames easing down.` |
+| `sleep` おやすみ | `Animation: eyes closed, head tucked into feathers, small "Zzz". 6 frames, very slow.` |
+
+**組み立てて反映**
+
+```bash
+# 各状態のフレームを生成したら（例: working を6フレーム）GIF化して配置
+./make-gif.sh working.gif 5 w1.png w2.png w3.png w4.png w5.png w6.png
+mkdir -p ~/.claude/pet/pets/owl && mv *.gif ~/.claude/pet/pets/owl/
+./set-theme.sh owl        # 戻すなら ./set-theme.sh builtin
+```
+
+> フレームの一貫性のコツ（参照画像で固定・足元ラインを揃える等）は [docs/PROMPTS.md](docs/PROMPTS.md) を参照。
 
 ## カスタマイズ
 
