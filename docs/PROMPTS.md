@@ -158,65 +158,63 @@ iconutil -c icns Pet.iconset -o ClaudePet.app/Contents/Resources/AppIcon.icns
 
 ## 共通スタイルブロック（毎回貼る）
 
-`{CHARACTER}` を差し替えれば別キャラになります（例：猫の着ぐるみ、うさぎ、Claude風マスコット等）。
+**出力形式は「横一列のスプライトシート＋単色ベタ背景」に固定**します。画像生成AIは「透過」を無視して市松模様やロゴを描き込むことが多いため、**透過ではなく単色（マゼンタ #FF00FF 推奨）**で出力させ、こちらのプログラムで透過に抜きます。
+
+`{CHARACTER}` を差し替えれば別キャラになります（例：フクロウ、猫の着ぐるみ、Claude風マスコット等）。
 
 ```
-Pixel art sprite of {CHARACTER}, cute chibi 2-head-tall proportions, front view,
-thick clean outlines, limited flat color palette, soft cel shading, expressive
-face. Full body visible, standing on nothing (no ground), centered with even
-margin, isolated on a fully transparent background. Portrait framing ~192x208.
-Consistent character design, same size and same foot position in every frame.
+Pixel art sprite sheet of {CHARACTER}, cute chibi 2-head-tall proportions,
+front view, thick clean outlines, limited flat color palette, soft cel shading.
+Show N animation frames in a SINGLE HORIZONTAL ROW, evenly spaced, each frame
+the same square size with the character centered and the FEET on the same
+baseline in every frame (consistent size and position, no drifting).
+Background: a SOLID FLAT magenta (#FF00FF) fill behind everything.
+No transparency checkerboard, no grid lines, no watermark, no text, no drop shadow.
 Retro game sprite / kigurumi mascot style.
+
 {CHARACTER} 例:
   a chubby round owl with big round eyes and small ear tufts
   a small cat wearing a shark onesie
   a round mascot in a hooded orange onesie
 ```
 
+> `N`（フレーム数）は状態ごとに下表の通り。1コマは正方形〜縦長（例 192×208 相当）でOK。
+
 ## 状態別プロンプト（各ループのフレーム内容）
 
-共通ブロックに続けて、下の一文を足します。**「a horizontal sprite sheet of N frames showing …」**と指定すると1枚に並びます（後述の方法Bで分割）。方法A（1フレームずつ生成）なら `frame k of N:` を付けます。
+共通ブロックの `N` を置き換えつつ、下の一文を続けて足します。
 
-| 状態 | 追加プロンプト（EN） |
-|------|----------------------|
-| `idle` | `Animation: gentle idle sway with occasional blink. 6 frames, subtle up-down bob, eyes blink on one frame.` |
-| `thinking` | `Animation: thoughtful pose, one hand on chin, head tilts slightly, eyes narrow skeptically. 6 frames.` |
-| `working` | `Animation: running/marching in place, a walk cycle with legs and arms alternating. 6-8 frames, energetic.` |
-| `done` | `Animation: happy celebration, arms thrown up, a little hop off the ground and back. 5 frames.` |
-| `waiting` | `Animation: waiting eagerly, looking straight at viewer, shifting weight, blinking. 6 frames.` |
-| `error` | `Animation: sad and defeated, slumping down, head drooping, eyes closed. 8 frames easing downward.` |
-| `sleep` | `Animation: sitting and dozing, head nodding, small "Zzz" floating up. 6 frames, very slow.` |
+| 状態 | フレーム数 | 追加プロンプト（EN） |
+|------|:--:|----------------------|
+| `idle` | 6 | `Animation: gentle idle sway with occasional blink. subtle up-down bob, eyes blink on one frame.` |
+| `thinking` | 6 | `Animation: thoughtful pose, one hand/wing on chin, head tilts slightly, eyes narrow.` |
+| `working` | 6–8 | `Animation: marching/flapping in place, a lively cycle with limbs alternating, energetic.` |
+| `done` | 5 | `Animation: happy celebration, arms/wings thrown up, a little hop off the ground and back.` |
+| `waiting` | 6 | `Animation: waiting eagerly, looking straight at viewer, shifting weight, blinking.` |
+| `error` | 8 | `Animation: sad and defeated, slumping down, head drooping, eyes closed, easing downward.` |
+| `sleep` | 6 | `Animation: sitting and dozing, head nodding, small "Zzz" floating up, very slow.` |
 
-## 作り方（2つの方法）
+## 作り方（推奨フロー）
 
-### 方法A：1フレームずつ生成（一貫性が高い・推奨）
-1. まず基準ポーズを1枚生成し、**参照画像**にする（Midjourney `--cref`、SD img2img、gpt-image の編集）。
-2. `frame k of N:` を変えながら各フレームを**個別PNG**で書き出す（同じキャラ・同じ足位置を強調）。
-3. 位置を揃える（下記）。
+1. 上のプロンプトで各状態を **1枚の横一列シート（単色マゼンタ背景）** として生成。
+2. `figs/` などに保存（例：`owl_working.png`）。
+3. リポジトリの **`sheet-to-gif.sh`** に渡すだけ。**スライス → 背景を透過（クロマキー）→ GIF化** を自動で行います（外部ツール不要）。
 
-### 方法B：スプライトシート → 分割
-1. `a horizontal sprite sheet of 6 frames, evenly spaced` で1枚生成。
-2. 各フレームを正方形PNGに切り出す（Preview/画像編集ソフト等）。
-
-## 位置合わせ（アニメの命）
-フレーム間で**足の位置・キャラの大きさ**がズレると再生時にガタつきます。
-全フレームを**同じキャンバス・同じ足元ライン**に統一してください。ImageMagick があれば:
 ```bash
-magick frame.png -trim +repage -background none -gravity south -extent 192x208 out.png
+# <シート> <フレーム数> <fps> <出力先>
+./sheet-to-gif.sh figs/owl_working.png 6 5 ~/.claude/pet/pets/owl/working.gif
 ```
 
-## GIF化して反映（外部ツール不要）
-本リポジトリの `make-gif.sh`（ImageIO 使用）で連番PNG → GIF にできます。
+4. 全状態を揃えたらテーマを切り替え：
 ```bash
-# working 用の6フレームを 5fps でGIF化
-./make-gif.sh working.gif 5 w1.png w2.png w3.png w4.png w5.png w6.png
-
-# テーマフォルダへ置いて切り替え
-mkdir -p ~/.claude/pet/pets/mypet
-mv *.gif ~/.claude/pet/pets/mypet/        # idle.gif thinking.gif ... sleep.gif
-./set-theme.sh mypet
+./set-theme.sh owl        # 戻すなら ./set-theme.sh builtin
 ```
 状態名のファイル名（`idle.gif` / `thinking.gif` / …）にすれば即反映されます。
+
+### 補足
+- **単色背景のコツ** … 背景色はキャラに使われていない色（マゼンタ #FF00FF、または緑 #00FF00）に。`sheet-to-gif.sh` は**四隅から背景色を自動検出**して抜きます。
+- **位置合わせ** … 「同じサイズ・同じ足元ライン」をプロンプトで強調するほど再生が安定します（ズレるとガタつく）。
+- すでに透過のフレームPNGが手元にある場合は、GIF化だけ行う `./make-gif.sh out.gif 5 f1.png f2.png ...` も使えます。
 
 ## ネガティブプロンプト（Stable Diffusion 等）
 ```

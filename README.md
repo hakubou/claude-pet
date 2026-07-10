@@ -74,6 +74,7 @@ claude-pet/
 ├── build.sh               ビルド（.app・アイコン・同梱テーマを生成）
 ├── install.sh             ビルド + hooks 設定 + 起動
 ├── set-theme.sh           テーマ切替（例: ./set-theme.sh cat）
+├── sheet-to-gif.sh        横一列シート → 透過 → アニメGIF（一発変換）
 ├── make-gif.sh            連番PNG → アニメGIF 変換（外部ツール不要）
 ├── hooks/pet-state.sh     Claude Code hook → 状態ファイルを書き出す
 ├── pets/                  テーマ置き場（pets/<名前>/<状態>.gif|png）
@@ -98,17 +99,18 @@ cp *.gif ~/.claude/pet/pets/cat/    # idle/thinking/working/done/waiting/sleep�
 
 ### サンプル：フクロウのペットを作る 🦉
 
-画像生成AIにそのまま渡せる、フクロウ版のサンプルプロンプトです。**状態ごとに連番フレームを生成 → GIF化 → 配置**の流れで動くフクロウになります。
+画像生成AIにそのまま渡せる、フクロウ版のサンプルプロンプトです。**状態ごとに「横一列・単色背景」のシートを生成 → `sheet-to-gif.sh` で透過GIF化 → 配置**の流れで動くフクロウになります（画像AIは透過が苦手なので単色背景で出力させ、こちらで抜きます）。
 
 **共通スタイルブロック**（毎回この後ろに各状態の一文を足す）
 
 ```
-Pixel art sprite of a chubby round owl, cute chibi 2-head-tall proportions,
+Pixel art sprite sheet of a chubby round owl, cute chibi 2-head-tall proportions,
 big round eyes, small ear tufts, warm brown and cream feathers, tiny beak,
 little stubby wings. Front view, thick clean outlines, limited flat palette,
-soft cel shading, wise and friendly. Full body, centered with even margin,
-isolated on a fully transparent background, portrait framing ~192x208.
-Same size and same foot position in every frame. Retro game sprite style.
+soft cel shading, wise and friendly. Show N frames in a SINGLE HORIZONTAL ROW,
+evenly spaced, each the same square size, character centered with the FEET on the
+same baseline in every frame. Background: a SOLID FLAT magenta (#FF00FF) fill.
+No transparency checkerboard, no watermark, no text, no drop shadow.
 ```
 
 **状態別の一文**（共通ブロックに追記）
@@ -123,16 +125,20 @@ Same size and same foot position in every frame. Retro game sprite style.
 | `error` エラー | `Animation: feathers droop, head lowers, sad and defeated. 8 frames easing down.` |
 | `sleep` おやすみ | `Animation: eyes closed, head tucked into feathers, small "Zzz". 6 frames, very slow.` |
 
-**組み立てて反映**
+上の `N` を各状態のフレーム数（idle=6, done=5, error=8 等）に置き換えて生成してください。
+
+**組み立てて反映**（シート → 透過GIF → 配置を1コマンドで）
 
 ```bash
-# 各状態のフレームを生成したら（例: working を6フレーム）GIF化して配置
-./make-gif.sh working.gif 5 w1.png w2.png w3.png w4.png w5.png w6.png
-mkdir -p ~/.claude/pet/pets/owl && mv *.gif ~/.claude/pet/pets/owl/
+# <シート> <フレーム数> <fps> <出力先>
+./sheet-to-gif.sh owl_working.png 6 5 ~/.claude/pet/pets/owl/working.gif
+# ...各状態ぶん繰り返したら
 ./set-theme.sh owl        # 戻すなら ./set-theme.sh builtin
 ```
 
-> フレームの一貫性のコツ（参照画像で固定・足元ラインを揃える等）は [docs/PROMPTS.md](docs/PROMPTS.md) を参照。
+`sheet-to-gif.sh` が **スライス → 背景を透過（四隅から色を自動検出）→ GIF化** を自動で行います（外部ツール不要）。
+
+> フレームの一貫性のコツ・単色背景の指定などは [docs/PROMPTS.md](docs/PROMPTS.md) を参照。
 
 ## カスタマイズ
 

@@ -575,14 +575,87 @@ func makeGIF(out: String, fps: Double, framePaths: [String]) {
     CGImageDestinationFinalize(dest)
 }
 
+// MARK: - Sprite sheet -> individual frame PNGs
+
+func sliceSheet(sheet: String, cols: Int, rows: Int, outDir: String) {
+    guard cols > 0, rows > 0,
+          let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: sheet) as CFURL, nil),
+          let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return }
+    let cw = img.width / cols, ch = img.height / rows
+    try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+    var n = 0
+    for r in 0..<rows {          // CGImage origin is top-left, so row 0 = top
+        for c in 0..<cols {
+            n += 1
+            let rect = CGRect(x: c * cw, y: r * ch, width: cw, height: ch)
+            guard let crop = img.cropping(to: rect) else { continue }
+            let out = URL(fileURLWithPath: outDir)
+                .appendingPathComponent(String(format: "frame_%02d.png", n))
+            if let dest = CGImageDestinationCreateWithURL(out as CFURL, "public.png" as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, crop, nil)
+                CGImageDestinationFinalize(dest)
+            }
+        }
+    }
+    FileHandle.standardError.write("sliced \(n) frames -> \(outDir)\n".data(using: .utf8)!)
+}
+
+// MARK: - Chroma key: solid background -> transparent
+
+func dekey(inPath: String, outPath: String) {
+    guard let img = NSImage(contentsOfFile: inPath),
+          let tiff = img.tiffRepresentation,
+          let src = NSBitmapImageRep(data: tiff) else { return }
+    let w = src.pixelsWide, h = src.pixelsHigh
+    func rgb(_ x: Int, _ y: Int) -> (Double, Double, Double) {
+        let c = src.colorAt(x: min(max(x,0),w-1), y: min(max(y,0),h-1))!.usingColorSpace(.deviceRGB)!
+        return (c.redComponent, c.greenComponent, c.blueComponent)
+    }
+    // Background color = average of the four corners (assumed to be background).
+    let corners = [rgb(1,1), rgb(w-2,1), rgb(1,h-2), rgb(w-2,h-2)]
+    let bg = (corners.map{$0.0}.reduce(0,+)/4,
+              corners.map{$0.1}.reduce(0,+)/4,
+              corners.map{$0.2}.reduce(0,+)/4)
+    let t0 = 0.16, t1 = 0.34            // distance: <t0 fully keyed, >t1 fully kept
+    let out = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: w*4, bitsPerPixel: 32)!
+    for y in 0..<h {
+        for x in 0..<w {
+            let c = src.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+            let r = c.redComponent, g = c.greenComponent, b = c.blueComponent
+            let d = ((r-bg.0)*(r-bg.0) + (g-bg.1)*(g-bg.1) + (b-bg.2)*(b-bg.2)).squareRoot()
+            var alpha = c.alphaComponent
+            if d < t0 { alpha = 0 }
+            else if d < t1 { alpha = min(alpha, (d - t0) / (t1 - t0)) }
+            out.setColor(NSColor(deviceRed: r, green: g, blue: b, alpha: alpha), atX: x, y: y)
+        }
+    }
+    try? out.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: outPath))
+    FileHandle.standardError.write("dekey bg=(\(String(format:"%.2f",bg.0)),\(String(format:"%.2f",bg.1)),\(String(format:"%.2f",bg.2))) -> \(outPath)\n".data(using: .utf8)!)
+}
+
 // MARK: - Entry point
 
 let app = NSApplication.shared
 let args = CommandLine.arguments
 
+// Chroma-key a solid background to transparent:  ClaudePet --dekey <in.png> <out.png>
+if let i = args.firstIndex(of: "--dekey"), i + 2 < args.count {
+    dekey(inPath: args[i + 1], outPath: args[i + 2])
+    exit(0)
+}
+
 // Assemble a GIF:  ClaudePet --make-gif <out.gif> <fps> <frame1.png> <frame2.png> ...
 if let i = args.firstIndex(of: "--make-gif"), i + 2 < args.count {
     makeGIF(out: args[i + 1], fps: Double(args[i + 2]) ?? 5, framePaths: Array(args[(i + 3)...]))
+    exit(0)
+}
+
+// Slice a sprite sheet:  ClaudePet --slice-sheet <sheet.png> <cols> <rows> <outDir>
+if let i = args.firstIndex(of: "--slice-sheet"), i + 4 < args.count {
+    sliceSheet(sheet: args[i + 1], cols: Int(args[i + 2]) ?? 1,
+               rows: Int(args[i + 3]) ?? 1, outDir: args[i + 4])
     exit(0)
 }
 if let i = args.firstIndex(of: "--render-icon"), i + 2 < args.count {
