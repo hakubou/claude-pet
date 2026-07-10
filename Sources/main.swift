@@ -19,6 +19,61 @@ enum PetState: String {
     }
 }
 
+// MARK: - Theme (image assets)
+//
+// A "theme" is a folder of PNGs — one per state — that replaces the built-in
+// hand-drawn pet. Drop images in either location (checked in this order):
+//
+//   ~/.claude/pet/pets/<theme>/<state>.png   (no rebuild needed)
+//   <App>/Contents/Resources/pets/<theme>/<state>.png
+//
+// The active theme name comes from $CLAUDE_PET_THEME, else ~/.claude/pet/theme,
+// else "builtin" (the drawn pet). A missing image for a given state falls back
+// to the built-in drawing, so partial themes are fine.
+
+final class PetTheme {
+    static let shared = PetTheme()
+    private var cache: [String: (img: NSImage, mtime: TimeInterval)] = [:]
+    private let userBase = URL(fileURLWithPath:
+        NSString(string: "~/.claude/pet/pets").expandingTildeInPath)
+    private let nameFile = URL(fileURLWithPath:
+        NSString(string: "~/.claude/pet/theme").expandingTildeInPath)
+
+    func currentThemeName() -> String {
+        if let e = ProcessInfo.processInfo.environment["CLAUDE_PET_THEME"],
+           !e.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return e.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let s = try? String(contentsOf: nameFile, encoding: .utf8) {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { return t }
+        }
+        return "builtin"
+    }
+
+    /// Returns the themed image for a state, or nil to use the built-in pet.
+    func image(for state: PetState) -> NSImage? {
+        let theme = currentThemeName()
+        if theme == "builtin" { return nil }
+
+        var candidates = [userBase.appendingPathComponent("\(theme)/\(state.rawValue).png")]
+        if let res = Bundle.main.resourceURL {
+            candidates.append(res.appendingPathComponent("pets/\(theme)/\(state.rawValue).png"))
+        }
+        for url in candidates {
+            let path = url.path
+            guard let attr = try? FileManager.default.attributesOfItem(atPath: path),
+                  let m = (attr[.modificationDate] as? Date)?.timeIntervalSince1970 else { continue }
+            if let c = cache[path], c.mtime == m { return c.img }        // cached
+            if let img = NSImage(contentsOfFile: path) {
+                cache[path] = (img, m)                                    // (re)load on mtime change
+                return img
+            }
+        }
+        return nil
+    }
+}
+
 // MARK: - Pet view (drawn into the Dock tile)
 
 final class PetView: NSView {
@@ -96,6 +151,20 @@ final class PetView: NSView {
         let shadow = NSBezierPath(ovalIn: NSRect(x: cx - shW/2, y: H*0.10, width: shW, height: 9))
         NSColor(white: 0, alpha: 0.16).setFill()
         shadow.fill()
+
+        // --- themed image (overrides the drawn pet when present) --------------
+        if let img = PetTheme.shared.image(for: state) {
+            ctx.saveGState()
+            ctx.translateBy(x: cx, y: cy)
+            ctx.rotate(by: CGFloat(tilt))
+            ctx.translateBy(x: -cx, y: -cy)
+            let s = baseR * 2.4               // ~96 in the 128 space -> leaves margin
+            let w = s * (1 + squash), h = s * (1 - squash)
+            img.draw(in: NSRect(x: cx - w/2, y: cy - h/2, width: w, height: h),
+                     from: .zero, operation: .sourceOver, fraction: 1.0)
+            ctx.restoreGState()
+            return                            // motion (bounce/squash/tilt) still applies
+        }
 
         // apply tilt around body center
         ctx.saveGState()

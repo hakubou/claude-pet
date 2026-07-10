@@ -13,6 +13,14 @@ swiftc -O \
     -o "$APP/Contents/MacOS/ClaudePet" \
     -framework AppKit -framework Foundation
 
+# bundle any image themes shipped in the repo (pets/<name>/<state>.png)
+# (done before icon rendering so a bundled theme can drive the app icon too)
+if [ -d "$DIR/pets" ]; then
+    echo "==> Bundling image themes from pets/"
+    mkdir -p "$APP/Contents/Resources/pets"
+    cp -R "$DIR/pets/." "$APP/Contents/Resources/pets/"
+fi
+
 # --- app icon: the sleeping pet (shown when the app is quit but kept in Dock)
 echo "==> Rendering app icon (sleep pose)"
 ICONSET="$DIR/.AppIcon.iconset"

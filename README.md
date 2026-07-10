@@ -71,15 +71,32 @@ osascript -e "tell application \"System Events\" to make login item at end with 
 claude-pet/
 ├── Sources/main.swift     ペット本体（AppKit で Dock タイル & アイコンを描画）
 ├── Info.plist             アプリバンドル情報
-├── build.sh               ビルド（.app とアイコンを生成）
+├── build.sh               ビルド（.app・アイコン・同梱テーマを生成）
 ├── install.sh             ビルド + hooks 設定 + 起動
+├── set-theme.sh           テーマ切替（例: ./set-theme.sh cat）
 ├── hooks/pet-state.sh     Claude Code hook → 状態ファイルを書き出す
+├── pets/                  画像テーマ置き場（pets/<名前>/<状態>.png）
+├── docs/                  THEMES.md / PROMPTS.md
 └── assets/                README 用の画像
 ```
 
+## 見た目を差し替える（テーマ）
+
+ペットは**画像テーマ**で丸ごと変えられます（例：猫化）。状態ごとの透過PNGを置くだけ。
+
+```bash
+mkdir -p ~/.claude/pet/pets/cat
+cp *.png ~/.claude/pet/pets/cat/    # idle/thinking/working/done/waiting/sleep.png
+./set-theme.sh cat                  # 戻すなら ./set-theme.sh builtin
+```
+
+- 足りない状態は組み込みの手描きに自動フォールバック。
+- 動き（跳ねる・呼吸・バウンス）はコードが付与するので**静止画1枚／状態でOK**。
+- 詳しい作り方：[docs/THEMES.md](docs/THEMES.md)、生成プロンプト：[docs/PROMPTS.md](docs/PROMPTS.md)。
+
 ## カスタマイズ
 
-- 色・表情：`Sources/main.swift` の `PetView.draw` を編集 → `./build.sh` で再ビルド。
+- 色・表情（手描き）：`Sources/main.swift` の `PetView.draw` を編集 → `./build.sh` で再ビルド。
 - アニメ速度：`applicationDidFinishLaunching` のタイマー間隔（既定 1/20 秒）。
 - 状態の割り当て：`~/.claude/settings.json` の hooks。
 
