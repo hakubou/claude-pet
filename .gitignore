@@ -1,0 +1,7 @@
+# build output
+ClaudePet.app/
+.AppIcon.iconset/
+.icon_1024.png
+
+# macOS
+.DS_Store

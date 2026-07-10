@@ -1,0 +1,92 @@
+<div align="center">
+
+# Claude ペット 🐾
+
+**macOS の Dock に住み、Claude Code の状態にリアルタイムで反応するデスクトップペット。**
+
+<img src="assets/icon-sleep.png" width="140" alt="sleeping pet"> <img src="assets/icon-done.png" width="140" alt="happy pet">
+
+Dock アイコンそのものをアニメーション描画し、表情・仕草・通知で「いま何をしているか」を教えてくれます。
+
+</div>
+
+---
+
+## 何をするの？
+
+Claude Code の [hooks](https://docs.claude.com/en/docs/claude-code/hooks) を使って、セッションの状態に合わせてペットの表情が変わります。
+
+| 状態 | きっかけ | 見た目 |
+|------|----------|--------|
+| 😌 待機中 (`idle`) | セッション開始 / 完了後 | ゆっくり呼吸、時々まばたき、ほっぺ |
+| 🤔 考え中 (`thinking`) | プロンプト送信 | 上を見て「…」が浮かぶ |
+| ⚙️ 作業中 (`working`) | ツール実行中 | 忙しくジャンプ、スピナーが回る |
+| 🎉 完了 (`done`) | 応答完了 | 笑顔・キラキラ・Dockバウンス＋通知＋✓バッジ |
+| ❗ 入力待ち (`waiting`) | 許可待ちなどの通知 | 「!」の吹き出し・要注目バウンス＋通知 |
+| 😴 おやすみ (`sleep`) | セッション終了 | 目を閉じて「Zzz」（＝アプリのアイコン） |
+
+- Dock アイコンを **クリック** すると嬉しそうに跳ねます。
+- **右クリック** で現在の状態と実行中のツール名を表示します。
+
+## 動作環境
+
+- macOS 13 以降
+- Xcode Command Line Tools（`swiftc` が使えれば OK）
+- [Claude Code](https://docs.claude.com/en/docs/claude-code)
+
+## インストール
+
+```bash
+git clone https://github.com/hakubou/claude-pet.git
+cd claude-pet
+./install.sh
+```
+
+`install.sh` は次を行います。
+
+1. `ClaudePet.app` をビルド（アイコンはおやすみポーズ）
+2. `~/.claude/settings.json` にペット用の hooks を追記（既存設定は保持）
+3. アプリを起動
+
+インストール後、**新しい Claude Code セッションを開始**するとペットが反応し始めます。
+Dock のペットを右クリック → オプション → **「Dock に追加」** で常駐させられます。
+
+### ログイン時に自動起動（任意）
+
+```bash
+osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$(pwd)/ClaudePet.app\", hidden:false}"
+```
+
+## 手動で試す
+
+```bash
+./hooks/pet-state.sh working   # idle | thinking | working | done | waiting | sleep
+```
+
+状態は `~/.claude/pet/state.json` を介して連携します（hook が書き込み、アプリが約 0.35 秒ごとに読み取り）。
+
+## 構成
+
+```
+claude-pet/
+├── Sources/main.swift     ペット本体（AppKit で Dock タイル & アイコンを描画）
+├── Info.plist             アプリバンドル情報
+├── build.sh               ビルド（.app とアイコンを生成）
+├── install.sh             ビルド + hooks 設定 + 起動
+├── hooks/pet-state.sh     Claude Code hook → 状態ファイルを書き出す
+└── assets/                README 用の画像
+```
+
+## カスタマイズ
+
+- 色・表情：`Sources/main.swift` の `PetView.draw` を編集 → `./build.sh` で再ビルド。
+- アニメ速度：`applicationDidFinishLaunching` のタイマー間隔（既定 1/20 秒）。
+- 状態の割り当て：`~/.claude/settings.json` の hooks。
+
+## しくみ
+
+ペットは 128×128 の論理座標で Core Graphics により描画され、Dock タイル（`NSApp.dockTile.contentView`）にそのまま流し込まれます。同じ描画コードを 1024px にスケールしてアプリアイコン（`.icns`）も生成しています。通知は unsigned なローカルアプリでも確実に出るよう `osascript` 経由で表示します。
+
+## ライセンス
+
+MIT

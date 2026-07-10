@@ -1,0 +1,34 @@
+#!/bin/bash
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+APP="$DIR/ClaudePet.app"
+
+echo "==> Building ClaudePet.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$DIR/Info.plist" "$APP/Contents/Info.plist"
+
+swiftc -O \
+    "$DIR/Sources/main.swift" \
+    -o "$APP/Contents/MacOS/ClaudePet" \
+    -framework AppKit -framework Foundation
+
+# --- app icon: the sleeping pet (shown when the app is quit but kept in Dock)
+echo "==> Rendering app icon (sleep pose)"
+ICONSET="$DIR/.AppIcon.iconset"
+BIG="$DIR/.icon_1024.png"
+rm -rf "$ICONSET"; mkdir -p "$ICONSET"
+"$APP/Contents/MacOS/ClaudePet" --render-icon sleep "$BIG"
+for sz in 16 32 128 256 512; do
+    sips -z "$sz" "$sz"           "$BIG" --out "$ICONSET/icon_${sz}x${sz}.png"    >/dev/null
+    sips -z "$((sz*2))" "$((sz*2))" "$BIG" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$ICONSET" "$BIG"
+
+# ad-hoc sign so notifications / attention requests behave
+codesign --force --deep --sign - "$APP" 2>/dev/null || true
+touch "$APP"
+
+echo "==> Done: $APP"
+echo "    起動:  open \"$APP\""
