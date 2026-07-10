@@ -635,6 +635,44 @@ func dekey(inPath: String, outPath: String) {
     FileHandle.standardError.write("dekey bg=(\(String(format:"%.2f",bg.0)),\(String(format:"%.2f",bg.1)),\(String(format:"%.2f",bg.2))) -> \(outPath)\n".data(using: .utf8)!)
 }
 
+// MARK: - Auto-trim frames to a shared bounding box (keeps registration)
+
+func cropUnion(dir: String) {
+    let fm = FileManager.default
+    guard let names = try? fm.contentsOfDirectory(atPath: dir)
+        .filter({ $0.hasPrefix("frame_") && $0.hasSuffix(".png") }).sorted() else { return }
+    var reps: [NSBitmapImageRep] = []
+    for n in names {
+        if let img = NSImage(contentsOfFile: dir + "/" + n),
+           let t = img.tiffRepresentation, let r = NSBitmapImageRep(data: t) { reps.append(r) }
+    }
+    guard let first = reps.first else { return }
+    let w = first.pixelsWide, h = first.pixelsHigh
+    var minX = w, minY = h, maxX = -1, maxY = -1
+    for r in reps {                              // union of all non-transparent pixels
+        for y in 0..<h {
+            for x in 0..<w where r.colorAt(x: x, y: y)!.alphaComponent > 0.15 {
+                if x < minX { minX = x }; if x > maxX { maxX = x }
+                if y < minY { minY = y }; if y > maxY { maxY = y }
+            }
+        }
+    }
+    if maxX < minX || maxY < minY { return }
+    let pad = 6
+    minX = max(0, minX - pad); minY = max(0, minY - pad)
+    maxX = min(w - 1, maxX + pad); maxY = min(h - 1, maxY + pad)
+    let rect = CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    for (i, n) in names.enumerated() {
+        guard let cg = reps[i].cgImage, let crop = cg.cropping(to: rect) else { continue }
+        let out = URL(fileURLWithPath: dir + "/" + n)
+        if let dest = CGImageDestinationCreateWithURL(out as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, crop, nil)
+            CGImageDestinationFinalize(dest)
+        }
+    }
+    FileHandle.standardError.write("crop-union \(Int(rect.width))x\(Int(rect.height)) over \(names.count) frames\n".data(using: .utf8)!)
+}
+
 // MARK: - Entry point
 
 let app = NSApplication.shared
@@ -643,6 +681,12 @@ let args = CommandLine.arguments
 // Chroma-key a solid background to transparent:  ClaudePet --dekey <in.png> <out.png>
 if let i = args.firstIndex(of: "--dekey"), i + 2 < args.count {
     dekey(inPath: args[i + 1], outPath: args[i + 2])
+    exit(0)
+}
+
+// Trim all frame_*.png in a dir to their shared bounding box:  ClaudePet --crop-union <dir>
+if let i = args.firstIndex(of: "--crop-union"), i + 1 < args.count {
+    cropUnion(dir: args[i + 1])
     exit(0)
 }
 

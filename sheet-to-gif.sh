@@ -16,13 +16,16 @@ SHEET="$1"; N="$2"; FPS="$3"; OUT="$4"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "==> 1/3 スライス（${N}コマ）"
+echo "==> 1/4 スライス（${N}コマ）"
 "$BIN" --slice-sheet "$SHEET" "$N" 1 "$TMP"
 
-echo "==> 2/3 背景を透過（クロマキー）"
+echo "==> 2/4 背景を透過（クロマキー）"
 for f in "$TMP"/frame_*.png; do "$BIN" --dekey "$f" "$f"; done
 
-echo "==> 3/3 GIF化（${FPS}fps）"
+echo "==> 3/4 余白を自動トリミング（共通バウンディングボックス）"
+"$BIN" --crop-union "$TMP"
+
+echo "==> 4/4 GIF化（${FPS}fps）"
 mkdir -p "$(dirname "$OUT")"
 "$BIN" --make-gif "$OUT" "$FPS" "$TMP"/frame_*.png
 
