@@ -6,18 +6,19 @@
 
 ```
 pets/
-└── <テーマ名>/          例: cat
-    ├── idle.png         必須ではないが揃えるのが推奨
-    ├── thinking.png
-    ├── working.png
-    ├── done.png
-    ├── waiting.png
-    └── sleep.png        ← アプリ（終了時）アイコンにも使われる
+└── <テーマ名>/              例: cat
+    ├── idle.gif  or idle.png     静止PNG か アニメGIF のどちらでも
+    ├── thinking.gif/.png
+    ├── working.gif/.png
+    ├── done.gif/.png
+    ├── waiting.gif/.png
+    └── sleep.gif/.png            ← アプリ（終了時）アイコンにも使われる
 ```
 
-- **正方形・透過PNG**。推奨 512〜1024px。
-- ファイル名は状態名そのまま（`idle` / `thinking` / `working` / `done` / `waiting` / `sleep`）。
-- **足りない状態は組み込みの手描きクマにフォールバック**するので、一部だけでも動きます。
+- **静止PNG**：正方形・透過、推奨 512〜1024px。
+- **アニメGIF**：4〜8フレーム/約5fps、透過、縦長でもOK（例 192×208）。→ [../docs/PROMPTS.md](../docs/PROMPTS.md) の「アニメーションペット」章。
+- 優先順位は `<state>.gif` → `<state>.png` → 組み込みの手描き（フォールバック）。**一部だけ**でも動きます。
+- 連番PNG → GIF 変換はリポジトリの `make-gif.sh`（外部ツール不要）。
 
 ## 反映のさせ方（2通り）
 

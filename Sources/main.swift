@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 
 // MARK: - State model
 
@@ -19,21 +20,45 @@ enum PetState: String {
     }
 }
 
-// MARK: - Theme (image assets)
+// MARK: - Theme (image / animated-GIF assets)
 //
-// A "theme" is a folder of PNGs — one per state — that replaces the built-in
-// hand-drawn pet. Drop images in either location (checked in this order):
+// A "theme" is a folder of per-state assets that replaces the built-in
+// hand-drawn pet. Each state may be a static PNG or an animated GIF:
 //
-//   ~/.claude/pet/pets/<theme>/<state>.png   (no rebuild needed)
-//   <App>/Contents/Resources/pets/<theme>/<state>.png
+//   ~/.claude/pet/pets/<theme>/<state>.gif|png   (no rebuild needed)
+//   <App>/Contents/Resources/pets/<theme>/<state>.gif|png
 //
 // The active theme name comes from $CLAUDE_PET_THEME, else ~/.claude/pet/theme,
-// else "builtin" (the drawn pet). A missing image for a given state falls back
+// else "builtin" (the drawn pet). A missing asset for a given state falls back
 // to the built-in drawing, so partial themes are fine.
+
+/// One state's animation: a list of frames with per-frame delays (a single
+/// PNG is just a 1-frame clip). `frame(at:)` picks the frame for a given time.
+struct PetClip {
+    let frames: [NSImage]
+    let delays: [Double]     // seconds, one per frame
+    let total: Double        // 0 for a static single frame
+
+    var isAnimated: Bool { frames.count > 1 && total > 0 }
+    var aspect: Double {
+        let s = frames[0].size
+        return s.height > 0 ? Double(s.width / s.height) : 1
+    }
+
+    func frame(at t: Double) -> NSImage {
+        if !isAnimated { return frames[0] }
+        var x = t.truncatingRemainder(dividingBy: total)
+        for (i, d) in delays.enumerated() {
+            if x < d { return frames[i] }
+            x -= d
+        }
+        return frames[frames.count - 1]
+    }
+}
 
 final class PetTheme {
     static let shared = PetTheme()
-    private var cache: [String: (img: NSImage, mtime: TimeInterval)] = [:]
+    private var cache: [String: (clip: PetClip, mtime: TimeInterval)] = [:]
     private let userBase = URL(fileURLWithPath:
         NSString(string: "~/.claude/pet/pets").expandingTildeInPath)
     private let nameFile = URL(fileURLWithPath:
@@ -51,26 +76,52 @@ final class PetTheme {
         return "builtin"
     }
 
-    /// Returns the themed image for a state, or nil to use the built-in pet.
-    func image(for state: PetState) -> NSImage? {
+    /// Returns the clip for a state, or nil to use the built-in drawn pet.
+    func clip(for state: PetState) -> PetClip? {
         let theme = currentThemeName()
         if theme == "builtin" { return nil }
 
-        var candidates = [userBase.appendingPathComponent("\(theme)/\(state.rawValue).png")]
-        if let res = Bundle.main.resourceURL {
-            candidates.append(res.appendingPathComponent("pets/\(theme)/\(state.rawValue).png"))
+        var candidates: [URL] = []
+        for ext in ["gif", "png"] {
+            candidates.append(userBase.appendingPathComponent("\(theme)/\(state.rawValue).\(ext)"))
+            if let res = Bundle.main.resourceURL {
+                candidates.append(res.appendingPathComponent("pets/\(theme)/\(state.rawValue).\(ext)"))
+            }
         }
         for url in candidates {
             let path = url.path
             guard let attr = try? FileManager.default.attributesOfItem(atPath: path),
                   let m = (attr[.modificationDate] as? Date)?.timeIntervalSince1970 else { continue }
-            if let c = cache[path], c.mtime == m { return c.img }        // cached
-            if let img = NSImage(contentsOfFile: path) {
-                cache[path] = (img, m)                                    // (re)load on mtime change
-                return img
+            if let c = cache[path], c.mtime == m { return c.clip }        // cached
+            if let clip = PetTheme.load(path: path) {
+                cache[path] = (clip, m)                                   // (re)load on mtime change
+                return clip
             }
         }
         return nil
+    }
+
+    /// Loads a PNG (1 frame) or GIF (N frames + delays) into a PetClip.
+    private static func load(path: String) -> PetClip? {
+        guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+        let n = CGImageSourceGetCount(src)
+        if n == 0 { return nil }
+        var frames: [NSImage] = []
+        var delays: [Double] = []
+        for i in 0..<n {
+            guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
+            frames.append(NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
+            var d = 0.0
+            if let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any],
+               let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+                d = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                  ?? (gif[kCGImagePropertyGIFDelayTime] as? Double) ?? 0
+            }
+            delays.append(d <= 0 ? 0.1 : d)
+        }
+        if frames.isEmpty { return nil }
+        let total = frames.count == 1 ? 0 : delays.reduce(0, +)
+        return PetClip(frames: frames, delays: delays, total: total)
     }
 }
 
@@ -152,18 +203,19 @@ final class PetView: NSView {
         NSColor(white: 0, alpha: 0.16).setFill()
         shadow.fill()
 
-        // --- themed image (overrides the drawn pet when present) --------------
-        if let img = PetTheme.shared.image(for: state) {
-            ctx.saveGState()
-            ctx.translateBy(x: cx, y: cy)
-            ctx.rotate(by: CGFloat(tilt))
-            ctx.translateBy(x: -cx, y: -cy)
-            let s = baseR * 2.4               // ~96 in the 128 space -> leaves margin
-            let w = s * (1 + squash), h = s * (1 - squash)
-            img.draw(in: NSRect(x: cx - w/2, y: cy - h/2, width: w, height: h),
+        // --- themed clip (static PNG or animated GIF) overrides the drawn pet -
+        if let clip = PetTheme.shared.clip(for: state) {
+            let img = clip.frame(at: t)
+            // fit inside a ~120 box, preserving aspect, feet near the ground line
+            let box = 120.0
+            var w = box, h = box / clip.aspect
+            if h > box { h = box; w = box * clip.aspect }
+            let x = cx - w / 2
+            // animated clips carry their own motion; static frames get the gentle bob
+            let y = H * 0.12 + (clip.isAnimated ? 0 : bounce)
+            img.draw(in: NSRect(x: x, y: y, width: w, height: h),
                      from: .zero, operation: .sourceOver, fraction: 1.0)
-            ctx.restoreGState()
-            return                            // motion (bounce/squash/tilt) still applies
+            return
         }
 
         // apply tilt around body center
@@ -494,18 +546,45 @@ func renderPNG(state: PetState, size: Int) -> Data? {
     let v = PetView(frame: NSRect(x: 0, y: 0, width: size, height: size))
     v.state = state
     v.t = 0.6            // a frame where the sleep "Zzz" sits nicely
+    if let ts = ProcessInfo.processInfo.environment["CLAUDE_PET_T"], let tv = Double(ts) {
+        v.t = tv        // override for filmstrip/animation testing
+    }
     v.eyeOpen = 1
     guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return nil }
     v.cacheDisplay(in: v.bounds, to: rep)
     return rep.representation(using: .png, properties: [:])
 }
 
+// MARK: - Frame sequence -> animated GIF (no external tools needed)
+
+func makeGIF(out: String, fps: Double, framePaths: [String]) {
+    guard !framePaths.isEmpty,
+          let dest = CGImageDestinationCreateWithURL(
+            URL(fileURLWithPath: out) as CFURL, "com.compuserve.gif" as CFString,
+            framePaths.count, nil) else { return }
+    CGImageDestinationSetProperties(dest,
+        [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+    let delay = 1.0 / max(1.0, fps)
+    let frameProps = [kCGImagePropertyGIFDictionary:
+        [kCGImagePropertyGIFUnclampedDelayTime: delay]] as CFDictionary
+    for p in framePaths {
+        guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: p) as CFURL, nil),
+              let img = CGImageSourceCreateImageAtIndex(s, 0, nil) else { continue }
+        CGImageDestinationAddImage(dest, img, frameProps)
+    }
+    CGImageDestinationFinalize(dest)
+}
+
 // MARK: - Entry point
 
 let app = NSApplication.shared
-
-// Headless icon export:  ClaudePet --render-icon <state> <output.png>
 let args = CommandLine.arguments
+
+// Assemble a GIF:  ClaudePet --make-gif <out.gif> <fps> <frame1.png> <frame2.png> ...
+if let i = args.firstIndex(of: "--make-gif"), i + 2 < args.count {
+    makeGIF(out: args[i + 1], fps: Double(args[i + 2]) ?? 5, framePaths: Array(args[(i + 3)...]))
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render-icon"), i + 2 < args.count {
     let st = PetState(rawValue: args[i + 1]) ?? .sleep
     if let data = renderPNG(state: st, size: 1024) {

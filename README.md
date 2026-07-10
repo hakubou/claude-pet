@@ -74,25 +74,27 @@ claude-pet/
 ├── build.sh               ビルド（.app・アイコン・同梱テーマを生成）
 ├── install.sh             ビルド + hooks 設定 + 起動
 ├── set-theme.sh           テーマ切替（例: ./set-theme.sh cat）
+├── make-gif.sh            連番PNG → アニメGIF 変換（外部ツール不要）
 ├── hooks/pet-state.sh     Claude Code hook → 状態ファイルを書き出す
-├── pets/                  画像テーマ置き場（pets/<名前>/<状態>.png）
+├── pets/                  テーマ置き場（pets/<名前>/<状態>.gif|png）
 ├── docs/                  THEMES.md / PROMPTS.md
 └── assets/                README 用の画像
 ```
 
 ## 見た目を差し替える（テーマ）
 
-ペットは**画像テーマ**で丸ごと変えられます（例：猫化）。状態ごとの透過PNGを置くだけ。
+ペットは**テーマ**で丸ごと変えられます。状態ごとに **静止PNG** か **アニメーションGIF**（Codex "guga" 風の動くペット）を置くだけ。
 
 ```bash
 mkdir -p ~/.claude/pet/pets/cat
-cp *.png ~/.claude/pet/pets/cat/    # idle/thinking/working/done/waiting/sleep.png
+cp *.gif ~/.claude/pet/pets/cat/    # idle/thinking/working/done/waiting/sleep（.gif か .png）
 ./set-theme.sh cat                  # 戻すなら ./set-theme.sh builtin
 ```
 
-- 足りない状態は組み込みの手描きに自動フォールバック。
-- 動き（跳ねる・呼吸・バウンス）はコードが付与するので**静止画1枚／状態でOK**。
-- 詳しい作り方：[docs/THEMES.md](docs/THEMES.md)、生成プロンプト：[docs/PROMPTS.md](docs/PROMPTS.md)。
+- 優先順位は `<state>.gif` → `<state>.png` → 組み込みの手描き（フォールバック）。**一部だけ**でもOK。
+- 静止PNGは動き（跳ね・呼吸・バウンス）をコードが付与。GIFはフレームをそのまま再生。
+- 連番PNG → GIF 変換は `./make-gif.sh out.gif 5 f1.png f2.png ...`（外部ツール不要）。
+- 詳しい作り方：[docs/THEMES.md](docs/THEMES.md)、生成プロンプト（静止画/アニメ両対応）：[docs/PROMPTS.md](docs/PROMPTS.md)。
 
 ## カスタマイズ
 

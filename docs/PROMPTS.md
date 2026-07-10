@@ -130,5 +130,102 @@ done
 iconutil -c icns Pet.iconset -o ClaudePet.app/Contents/Resources/AppIcon.icns
 ```
 
-> Dock 内で**アニメーションさせたい**場合は、生成画像をそのまま使うのではなく、
-> 各状態のPNGを `Sources/main.swift` で読み込んで差し替える改造が必要です。要望があれば対応できます。
+アニメーション（GIF）で動かしたい場合は、次章を参照してください。
+
+---
+
+# アニメーションペットのプロンプト（Codex "guga" 風）🐧
+
+Codex のペット（ペンギン着ぐるみの女の子・ドット絵）のような**動くペット**を作るためのプロンプト集です。
+アプリは状態ごとに **アニメーションGIF**（または連番PNGフレーム）を再生できます。
+
+**素材の目安（guga を解析した値）**
+- サイズ **192×208 前後の縦長**、透過背景、中央配置。
+- **4〜8フレーム / 約5fps**（1フレーム約0.18〜0.25秒）の短いループ。
+- ドット絵（ピクセルアート）、太めの輪郭、限定パレット、2頭身くらいのチビキャラ。
+
+## 状態 → 動きのマッピング
+
+| Claude状態 | 動き（guga対応） | ループ内容の例 |
+|------------|------------------|----------------|
+| `idle` 待機 | idle | 立ってゆらゆら＋時々まばたき |
+| `thinking` 考え中 | review | 顎に手を当てて首をかしげる／目を細める |
+| `working` 作業中 | running | その場でトコトコ足踏み（歩行サイクル） |
+| `done` 完了 | jumping | 万歳してジャンプ |
+| `waiting` 入力待ち | waiting | こちらを見てソワソワ／まばたき |
+| `error` エラー | failed | しょんぼり崩れ落ちる／うなだれる |
+| `sleep` おやすみ | （新規） | 座って船を漕ぐ＋Zzz |
+
+## 共通スタイルブロック（毎回貼る）
+
+`{CHARACTER}` を差し替えれば別キャラになります（例：猫の着ぐるみ、うさぎ、Claude風マスコット等）。
+
+```
+Pixel art sprite of {CHARACTER}, cute chibi 2-head-tall proportions, front view,
+thick clean outlines, limited flat color palette, soft cel shading, expressive
+face. Full body visible, standing on nothing (no ground), centered with even
+margin, isolated on a fully transparent background. Portrait framing ~192x208.
+Consistent character design, same size and same foot position in every frame.
+Retro game sprite / kigurumi mascot style.
+{CHARACTER} 例:
+  a girl wearing a full penguin kigurumi (hood with beak, cream belly, orange feet)
+  a small cat wearing a shark onesie
+  a round mascot in a hooded orange onesie
+```
+
+## 状態別プロンプト（各ループのフレーム内容）
+
+共通ブロックに続けて、下の一文を足します。**「a horizontal sprite sheet of N frames showing …」**と指定すると1枚に並びます（後述の方法Bで分割）。方法A（1フレームずつ生成）なら `frame k of N:` を付けます。
+
+| 状態 | 追加プロンプト（EN） |
+|------|----------------------|
+| `idle` | `Animation: gentle idle sway with occasional blink. 6 frames, subtle up-down bob, eyes blink on one frame.` |
+| `thinking` | `Animation: thoughtful pose, one hand on chin, head tilts slightly, eyes narrow skeptically. 6 frames.` |
+| `working` | `Animation: running/marching in place, a walk cycle with legs and arms alternating. 6-8 frames, energetic.` |
+| `done` | `Animation: happy celebration, arms thrown up, a little hop off the ground and back. 5 frames.` |
+| `waiting` | `Animation: waiting eagerly, looking straight at viewer, shifting weight, blinking. 6 frames.` |
+| `error` | `Animation: sad and defeated, slumping down, head drooping, eyes closed. 8 frames easing downward.` |
+| `sleep` | `Animation: sitting and dozing, head nodding, small "Zzz" floating up. 6 frames, very slow.` |
+
+## 作り方（2つの方法）
+
+### 方法A：1フレームずつ生成（一貫性が高い・推奨）
+1. まず基準ポーズを1枚生成し、**参照画像**にする（Midjourney `--cref`、SD img2img、gpt-image の編集）。
+2. `frame k of N:` を変えながら各フレームを**個別PNG**で書き出す（同じキャラ・同じ足位置を強調）。
+3. 位置を揃える（下記）。
+
+### 方法B：スプライトシート → 分割
+1. `a horizontal sprite sheet of 6 frames, evenly spaced` で1枚生成。
+2. 各フレームを正方形PNGに切り出す（Preview/画像編集ソフト等）。
+
+## 位置合わせ（アニメの命）
+フレーム間で**足の位置・キャラの大きさ**がズレると再生時にガタつきます。
+全フレームを**同じキャンバス・同じ足元ライン**に統一してください。ImageMagick があれば:
+```bash
+magick frame.png -trim +repage -background none -gravity south -extent 192x208 out.png
+```
+
+## GIF化して反映（外部ツール不要）
+本リポジトリの `make-gif.sh`（ImageIO 使用）で連番PNG → GIF にできます。
+```bash
+# working 用の6フレームを 5fps でGIF化
+./make-gif.sh working.gif 5 w1.png w2.png w3.png w4.png w5.png w6.png
+
+# テーマフォルダへ置いて切り替え
+mkdir -p ~/.claude/pet/pets/mypet
+mv *.gif ~/.claude/pet/pets/mypet/        # idle.gif thinking.gif ... sleep.gif
+./set-theme.sh mypet
+```
+状態名のファイル名（`idle.gif` / `thinking.gif` / …）にすれば即反映されます。
+
+## ネガティブプロンプト（Stable Diffusion 等）
+```
+3d, realistic, photo, blurry, anti-aliased edges, background, ground shadow, text,
+watermark, extra limbs, inconsistent size, off-center, cropped, motion blur
+```
+
+## ツール別メモ
+- **Midjourney / Niji** — ドット絵は `--niji 6` が相性良。`--cref` でキャラ固定、`--ar 192:208` 近似で `--ar 12:13`。
+- **Stable Diffusion** — ピクセルアート系LoRA＋`pixel art, sprite sheet`。連番は img2img で微差分。
+- **gpt-image / Nano Banana 等** — 参照画像を渡して「同じキャラで、このポーズの各フレームを透過で」。
+
