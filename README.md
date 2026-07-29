@@ -74,6 +74,8 @@ claude-pet/
 ├── build.sh               ビルド（.app・アイコン・同梱テーマを生成）
 ├── install.sh             ビルド + hooks 設定 + 起動
 ├── set-theme.sh           テーマ切替（例: ./set-theme.sh cat）
+├── sprites/               テキストのドット絵（owl-*.txt）
+├── grid-to-gif.sh         テキストのドット絵 → アニメGIF
 ├── sheet-to-gif.sh        横一列シート → 透過 → アニメGIF（一発変換）
 ├── make-gif.sh            連番PNG → アニメGIF 変換（外部ツール不要）
 ├── hooks/pet-state.sh     Claude Code hook → 状態ファイルを書き出す
@@ -96,6 +98,24 @@ cp *.gif ~/.claude/pet/pets/cat/    # idle/thinking/working/done/waiting/sleep�
 - 静止PNGは動き（跳ね・呼吸・バウンス）をコードが付与。GIFはフレームをそのまま再生。
 - 連番PNG → GIF 変換は `./make-gif.sh out.gif 5 f1.png f2.png ...`（外部ツール不要）。
 - 詳しい作り方：[docs/THEMES.md](docs/THEMES.md)、生成プロンプト（静止画/アニメ両対応）：[docs/PROMPTS.md](docs/PROMPTS.md)。
+
+### 画像生成AIを使わない方法：テキストのドット絵 🎨
+
+`sprites/owl-*.txt` のように、**文字を並べてペットを描く**こともできます。テキストAIにも書けますし、1ドット単位で自分で直せます。
+
+```
+........o......o........      o = 輪郭   B = 茶色
+.......oBo....oBo.......      C = クリーム
+......oooooooooooo......      . = 透明
+```
+
+```bash
+./grid-to-gif.sh sprites/owl-idle.txt 5 ~/.claude/pet/pets/owl-txt/idle.gif
+./set-theme.sh owl-txt
+```
+
+フレーム間でキャラがブレず・透過の抜き作業も不要で、1状態あたり 12〜20KB と軽量です。
+同梱のフクロウ（7状態）はこの方式で作られています → [docs/PIXEL-GRID.md](docs/PIXEL-GRID.md)
 
 ### サンプル：フクロウのペットを作る 🦉
 

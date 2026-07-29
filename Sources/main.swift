@@ -673,10 +673,105 @@ func cropUnion(dir: String) {
     FileHandle.standardError.write("crop-union \(Int(rect.width))x\(Int(rect.height)) over \(names.count) frames\n".data(using: .utf8)!)
 }
 
+// MARK: - Text pixel grid -> frame PNGs
+//
+// A ".txt" sprite: a palette plus one or more frames drawn as character grids.
+// Written by hand (or by a text LLM) — every frame stays perfectly registered
+// because the grid geometry is explicit.
+//
+//   @palette
+//   . transparent
+//   o #3A2415
+//   @frame
+//   ..oo..
+//   .oBBo.
+//   @frame
+//   ...
+
+private func colorFromHex(_ s: String) -> NSColor? {
+    var h = s.trimmingCharacters(in: .whitespaces)
+    if h.hasPrefix("#") { h.removeFirst() }
+    guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
+    return NSColor(srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
+                   green:   CGFloat((v >> 8)  & 0xFF) / 255,
+                   blue:    CGFloat( v        & 0xFF) / 255, alpha: 1)
+}
+
+func renderGrid(file: String, outDir: String, scale: Int) {
+    guard let text = try? String(contentsOfFile: file, encoding: .utf8) else {
+        FileHandle.standardError.write("cannot read \(file)\n".data(using: .utf8)!); return
+    }
+    var palette: [Character: NSColor] = [:]
+    var frames: [[String]] = []
+    var cur: [String] = []
+    var inFrame = false, inPalette = false
+
+    for raw in text.components(separatedBy: .newlines) {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.isEmpty || line.hasPrefix("#") { continue }
+        if line == "@palette" {
+            inPalette = true; inFrame = false; continue
+        }
+        if line == "@frame" {
+            if inFrame && !cur.isEmpty { frames.append(cur) }
+            cur = []; inFrame = true; inPalette = false; continue
+        }
+        if inPalette {
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            guard parts.count >= 2, let ch = parts[0].first else { continue }
+            palette[ch] = parts[1].lowercased() == "transparent" ? NSColor.clear : colorFromHex(parts[1])
+        } else if inFrame {
+            cur.append(line)
+        }
+    }
+    if inFrame && !cur.isEmpty { frames.append(cur) }
+    guard !frames.isEmpty else {
+        FileHandle.standardError.write("no @frame found in \(file)\n".data(using: .utf8)!); return
+    }
+
+    // every frame shares one canvas so the animation stays registered
+    let cols = frames.flatMap { $0.map { $0.count } }.max() ?? 0
+    let rows = frames.map { $0.count }.max() ?? 0
+    try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+
+    for (idx, frame) in frames.enumerated() {
+        let W = cols * scale, H = rows * scale
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: W, pixelsHigh: H,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.clear.setFill()
+        NSRect(x: 0, y: 0, width: W, height: H).fill(using: .copy)
+        for (r, line) in frame.enumerated() {
+            for (c, ch) in line.enumerated() {
+                guard let col = palette[ch], col.alphaComponent > 0 else { continue }
+                col.setFill()
+                // text rows run top-down; the drawing context is bottom-up
+                NSRect(x: c * scale, y: (rows - 1 - r) * scale,
+                       width: scale, height: scale).fill()
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        let out = URL(fileURLWithPath: outDir)
+            .appendingPathComponent(String(format: "frame_%02d.png", idx + 1))
+        try? rep.representation(using: .png, properties: [:])?.write(to: out)
+    }
+    FileHandle.standardError.write(
+        "grid \(cols)x\(rows) x\(scale) -> \(frames.count) frames in \(outDir)\n".data(using: .utf8)!)
+}
+
 // MARK: - Entry point
 
 let app = NSApplication.shared
 let args = CommandLine.arguments
+
+// Render a text pixel grid:  ClaudePet --grid <sprite.txt> <outDir> [scale]
+if let i = args.firstIndex(of: "--grid"), i + 2 < args.count {
+    let scale = (i + 3 < args.count ? Int(args[i + 3]) : nil) ?? 16
+    renderGrid(file: args[i + 1], outDir: args[i + 2], scale: scale)
+    exit(0)
+}
 
 // Chroma-key a solid background to transparent:  ClaudePet --dekey <in.png> <out.png>
 if let i = args.firstIndex(of: "--dekey"), i + 2 < args.count {
